@@ -6,7 +6,11 @@
     ];
 @endphp
 <div class="mx-auto max-w-4xl px-3 py-6 sm:px-4">
-    <div class="mb-4 flex justify-end">
+    <div class="mb-4 flex justify-end gap-2">
+        <a href="{{ route('jobs.skills', array_filter(['token' => config('jobs.page_token'), 'category' => $category === 'all' ? null : $category])) }}"
+           class="rounded border border-white/15 bg-panel px-3 py-1.5 text-sm font-medium text-body no-underline hover:border-[#39c5cf]/60">
+            Skills
+        </a>
         <button type="button" wire:click="openCoverLetters" data-my-cover-letters
                 class="rounded border border-white/15 bg-panel px-3 py-1.5 text-sm font-medium text-body hover:border-[#39c5cf]/60">
             My cover letters{!! $savedCoverLetters->isEmpty() ? '' : ' <span class="tabular-nums text-muted">(' . e($savedCoverLetters->count()) . ')</span>' !!}

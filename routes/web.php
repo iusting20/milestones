@@ -8,6 +8,7 @@ use App\Livewire\BacklogDripMatrix;
 use App\Livewire\DripMatrix;
 use App\Livewire\JobApplications;
 use App\Livewire\JobCommThread;
+use App\Livewire\Skills;
 use App\Livewire\LinkHub;
 use App\Livewire\Read;
 use App\Livewire\ReadStats;
@@ -50,6 +51,9 @@ if (filled(config('jobs.page_token'))) {
     Route::get('/x/{token}', JobApplications::class)
         ->where('token', preg_quote((string) config('jobs.page_token'), '/'))
         ->name('jobs.secret');
+    Route::get('/x/{token}/skills', Skills::class)
+        ->where('token', preg_quote((string) config('jobs.page_token'), '/'))
+        ->name('jobs.skills');
     Route::get('/x/{token}/{application}/threads', JobCommThread::class)
         ->where('token', preg_quote((string) config('jobs.page_token'), '/'))
         ->whereNumber('application')

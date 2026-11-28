@@ -6,7 +6,16 @@
         'category' => $category === 'all' ? null : $category,
     ]));
 @endphp
-<div class="mx-auto max-w-4xl px-3 py-6 sm:px-4">
+<div class="mx-auto max-w-6xl px-3 py-6 sm:px-4"
+     x-data="{
+        glowed: {},
+        flash(id, field) {
+            const key = id + ':' + field;
+            this.glowed[key] = true;
+            setTimeout(() => { this.glowed[key] = false }, 1000);
+        }
+     }"
+     x-on:skill-field-saved.window="flash($event.detail.id, $event.detail.field)">
     <div class="mb-4 flex items-center justify-between gap-3">
         <a href="{{ $gigsUrl }}" class="text-sm text-muted no-underline hover:text-link">← Gigs</a>
     </div>
@@ -33,73 +42,108 @@
     ] as $section)
         <section class="mb-10" wire:key="section-{{ $section['move'] }}">
             <h3 class="mb-3 text-sm font-semibold uppercase tracking-[0.16em] text-muted">{{ $section['title'] }}</h3>
-            <div class="overflow-hidden rounded-lg border border-white/10 bg-sidebar">
-                <ul class="divide-y divide-white/10">
-                    @forelse ($section['items'] as $skill)
-                        <li class="px-4 py-3 text-sm" wire:key="skill-{{ $skill->id }}">
-                            <div class="flex flex-wrap items-start justify-between gap-2">
-                                <div class="min-w-0">
-                                    <div class="font-semibold text-body">{{ $skill->name }}</div>
-                                    <div class="mt-0.5 text-xs text-muted">
-                                        {{ $categoryLabels[$skill->category] ?? $skill->category }}
-                                        · <span class="tabular-nums">{{ $skill->mentions }}</span> {{ $skill->mentions === 1 ? 'mention' : 'mentions' }}
-                                        @if ($skill->last_seen)
-                                            · last seen {{ $skill->last_seen->format('j M Y') }}
+            <div class="overflow-x-auto rounded-lg border border-white/10 bg-sidebar">
+                <table class="skills-table w-full min-w-[56rem] border-collapse text-left text-sm">
+                    <thead>
+                        <tr class="border-b border-white/10 text-xs font-semibold uppercase tracking-[0.14em] text-muted">
+                            <th scope="col" class="px-3 py-2">Skill</th>
+                            <th scope="col" class="px-3 py-2">Mentions</th>
+                            <th scope="col" class="px-3 py-2">Projects used in</th>
+                            <th scope="col" class="px-3 py-2">Impact created</th>
+                            <th scope="col" class="px-3 py-2">Note</th>
+                            <th scope="col" class="px-3 py-2"><span class="sr-only">Move</span></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-white/10">
+                        @forelse ($section['items'] as $skill)
+                            <tr class="align-top" wire:key="skill-{{ $skill->id }}">
+                                <td class="px-3 py-2">
+                                    <div class="min-w-[10rem]">
+                                        @include('livewire.partials.skill-edit-cell', [
+                                            'asCell' => false,
+                                            'skill' => $skill,
+                                            'field' => 'name',
+                                            'value' => $skill->name,
+                                            'label' => 'name',
+                                            'placeholder' => 'Skill name',
+                                            'multiline' => false,
+                                            'displayClass' => 'text-sm font-semibold text-body',
+                                            'fieldErrors' => $fieldErrors,
+                                        ])
+                                        <div class="mt-1 flex flex-wrap items-center gap-2 px-1 text-xs text-muted">
+                                            <label class="inline-flex items-center gap-1">
+                                                <span class="sr-only">Category for {{ $skill->name }}</span>
+                                                <select class="rounded border border-white/10 bg-panel px-1.5 py-0.5 text-xs text-muted focus:border-link focus:outline-none"
+                                                        aria-label="Category for {{ $skill->name }}"
+                                                        x-on:change="$wire.saveField({{ $skill->id }}, 'category', $event.target.value)">
+                                                    @foreach ([Skill::CATEGORY_SOFTWARE, Skill::CATEGORY_AI, Skill::CATEGORY_BOTH] as $cat)
+                                                        <option value="{{ $cat }}" @selected($skill->category === $cat)>{{ $categoryLabels[$cat] ?? $cat }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </label>
+                                        </div>
+                                        @if (! empty($skill->examples))
+                                            <ul class="mt-1 flex flex-wrap gap-x-3 gap-y-1 px-1 text-xs">
+                                                @foreach ($skill->examples as $example)
+                                                    <li>
+                                                        @if (preg_match('#^https?://#i', $example))
+                                                            <a href="{{ $example }}" class="text-link no-underline hover:underline" target="_blank" rel="noopener noreferrer">{{ $example }}</a>
+                                                        @else
+                                                            <span class="text-muted">{{ $example }}</span>
+                                                        @endif
+                                                    </li>
+                                                @endforeach
+                                            </ul>
                                         @endif
                                     </div>
-                                </div>
-                                <button type="button" wire:click="moveSkill({{ $skill->id }}, '{{ $section['move'] }}')"
-                                        class="rounded border border-white/10 px-2 py-0.5 text-xs text-muted hover:border-[#39c5cf]/60 hover:text-body">
-                                    {{ $section['moveLabel'] }}
-                                </button>
-                            </div>
-                            @if (! empty($skill->examples))
-                                <ul class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                                    @foreach ($skill->examples as $example)
-                                        <li>
-                                            @if (preg_match('#^https?://#i', $example))
-                                                <a href="{{ $example }}" class="text-link no-underline hover:underline" target="_blank" rel="noopener noreferrer">{{ $example }}</a>
-                                            @else
-                                                <span class="text-muted">{{ $example }}</span>
-                                            @endif
-                                        </li>
-                                    @endforeach
-                                </ul>
-                            @endif
-                            @if ($editingNoteId === $skill->id)
-                                <div class="mt-2">
-                                    <label class="block">
-                                        <span class="sr-only">Note for {{ $skill->name }}</span>
-                                        <textarea wire:model="editingNote" rows="2"
-                                                  class="w-full rounded border border-white/10 bg-panel px-3 py-2 text-sm text-body focus:border-link focus:outline-none"
-                                                  placeholder="Short note…"></textarea>
-                                    </label>
-                                    @error('editingNote')<span class="mt-1 block text-xs text-[#da3633]">{{ $message }}</span>@enderror
-                                    <div class="mt-2 flex gap-2">
-                                        <button type="button" wire:click="saveNote({{ $skill->id }})"
-                                                class="rounded border border-white/15 bg-panel px-3 py-1.5 text-xs font-medium text-body hover:border-[#39c5cf]/60">Save note</button>
-                                        <button type="button" wire:click="cancelEditNote"
-                                                class="rounded border border-white/10 px-3 py-1.5 text-xs text-muted hover:text-body">Cancel</button>
-                                    </div>
-                                </div>
-                            @else
-                                <div class="mt-2 flex flex-wrap items-start justify-between gap-2">
-                                    @if ($skill->note)
-                                        <p class="text-xs text-muted">{{ $skill->note }}</p>
-                                    @else
-                                        <p class="text-xs text-faint">No note</p>
+                                </td>
+                                <td class="px-3 py-2 whitespace-nowrap text-muted">
+                                    <span class="tabular-nums text-body">{{ $skill->mentions }}</span>
+                                    @if ($skill->last_seen)
+                                        <div class="mt-0.5 text-xs">last seen {{ $skill->last_seen->format('j M Y') }}</div>
                                     @endif
-                                    <button type="button" wire:click="startEditNote({{ $skill->id }})"
-                                            class="shrink-0 rounded border border-white/10 px-2 py-0.5 text-xs text-muted hover:border-[#39c5cf]/60 hover:text-body">
-                                        {{ $skill->note ? 'Edit note' : 'Add note' }}
+                                </td>
+                                @include('livewire.partials.skill-edit-cell', [
+                                    'skill' => $skill,
+                                    'field' => 'projects_used',
+                                    'value' => $skill->projects_used,
+                                    'label' => 'Projects used in',
+                                    'placeholder' => 'Add projects…',
+                                    'multiline' => true,
+                                    'fieldErrors' => $fieldErrors,
+                                ])
+                                @include('livewire.partials.skill-edit-cell', [
+                                    'skill' => $skill,
+                                    'field' => 'impact',
+                                    'value' => $skill->impact,
+                                    'label' => 'Impact created',
+                                    'placeholder' => 'Add impact…',
+                                    'multiline' => true,
+                                    'fieldErrors' => $fieldErrors,
+                                ])
+                                @include('livewire.partials.skill-edit-cell', [
+                                    'skill' => $skill,
+                                    'field' => 'note',
+                                    'value' => $skill->note,
+                                    'label' => 'Note',
+                                    'placeholder' => 'Add a note…',
+                                    'multiline' => true,
+                                    'fieldErrors' => $fieldErrors,
+                                ])
+                                <td class="px-3 py-2 whitespace-nowrap">
+                                    <button type="button" wire:click="moveSkill({{ $skill->id }}, '{{ $section['move'] }}')"
+                                            class="rounded border border-white/10 px-2 py-0.5 text-xs text-muted hover:border-[#39c5cf]/60 hover:text-body">
+                                        {{ $section['moveLabel'] }}
                                     </button>
-                                </div>
-                            @endif
-                        </li>
-                    @empty
-                        <li class="px-4 py-4 text-sm text-muted">{{ $section['empty'] }}</li>
-                    @endforelse
-                </ul>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="6" class="px-4 py-4 text-sm text-muted">{{ $section['empty'] }}</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
             </div>
         </section>
     @endforeach

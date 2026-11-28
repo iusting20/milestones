@@ -20,9 +20,8 @@ class Skills extends Component
 
     public ?string $flash = null;
 
-    public ?int $editingNoteId = null;
-
-    public string $editingNote = '';
+    /** @var array<string, string> */
+    public array $fieldErrors = [];
 
     public function mount(): void
     {
@@ -49,45 +48,45 @@ class Skills extends Component
         $skill->section = $section;
         $skill->save();
         $this->flash = 'Moved '.$skill->name.' to '.($section === Skill::SECTION_VALUABLE ? 'My valuable skills' : 'Desirable skills').'.';
-        $this->editingNoteId = null;
+        $this->dispatch('skill-field-saved', id: $id, field: 'section');
     }
 
-    public function startEditNote(int $id): void
+    /**
+     * Save one inline-edited table field. Empty values are stored as null.
+     * Unchanged values are ignored so a mention scan-style no-op does not rewrite the row.
+     */
+    public function saveField(int $id, string $field, mixed $value = null): void
     {
+        $allowed = ['name', 'projects_used', 'impact', 'note', 'category'];
+        if (! in_array($field, $allowed, true)) {
+            return;
+        }
+
         $skill = Skill::query()->find($id);
         if (! $skill) {
             return;
         }
 
-        $this->editingNoteId = $id;
-        $this->editingNote = (string) ($skill->note ?? '');
-        $this->flash = null;
-    }
-
-    public function cancelEditNote(): void
-    {
-        $this->editingNoteId = null;
-        $this->editingNote = '';
-    }
-
-    public function saveNote(int $id): void
-    {
-        $skill = Skill::query()->find($id);
-        if (! $skill) {
+        $next = is_string($value) ? $value : (is_scalar($value) || $value === null ? (string) ($value ?? '') : '');
+        $current = (string) ($skill->{$field} ?? '');
+        if (trim($current) === trim($next)) {
             return;
         }
+
+        $errorKey = $id.':'.$field;
+        unset($this->fieldErrors[$errorKey]);
 
         try {
-            $patched = SkillWriter::patch($skill, ['note' => $this->editingNote]);
+            $patched = SkillWriter::patch($skill, [$field => $next]);
         } catch (ValidationException $e) {
-            $this->addError('editingNote', $e->validator->errors()->first('note') ?: 'Invalid note.');
+            $this->fieldErrors[$errorKey] = $e->validator->errors()->first($field) ?: 'Could not save this field.';
+            $this->fieldErrors = $this->fieldErrors;
 
             return;
         }
 
-        $this->editingNoteId = null;
-        $this->editingNote = '';
-        $this->flash = 'Saved note for '.$patched->name.'.';
+        $this->flash = null;
+        $this->dispatch('skill-field-saved', id: $patched->id, field: $field);
     }
 
     public function render()

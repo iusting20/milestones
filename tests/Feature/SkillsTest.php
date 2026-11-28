@@ -48,6 +48,9 @@ class SkillsTest extends TestCase
             ->assertSee('All')
             ->assertSee('Software Engineer')
             ->assertSee('AI Engineer')
+            ->assertSee('Projects used in')
+            ->assertSee('Impact created')
+            ->assertSeeHtml('<table')
             ->assertHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
 
         $this->get('/x/wrong-token-wrong-token/skills')->assertNotFound();
@@ -112,5 +115,38 @@ class SkillsTest extends TestCase
             ->assertSee('Desirable skills');
 
         $this->assertSame(Skill::SECTION_DESIRABLE, $higher->fresh()->section);
+    }
+    public function test_inline_edits_persist_name_projects_and_impact(): void
+    {
+        $skill = $this->skill(['name' => 'Laravel', 'projects_used' => null, 'impact' => null]);
+
+        Livewire::test(Skills::class)
+            ->assertSee('Projects used in')
+            ->assertSee('Impact created')
+            ->assertSeeHtml('<table')
+            ->call('saveField', $skill->id, 'projects_used', "Reech\nMilestones")
+            ->assertDispatched('skill-field-saved')
+            ->call('saveField', $skill->id, 'impact', 'Cut deploy time in half')
+            ->call('saveField', $skill->id, 'name', 'Laravel 11')
+            ->call('saveField', $skill->id, 'note', 'Keep this note');
+
+        $skill = $skill->fresh();
+        $this->assertSame('Laravel 11', $skill->name);
+        $this->assertSame("Reech\nMilestones", $skill->projects_used);
+        $this->assertSame('Cut deploy time in half', $skill->impact);
+        $this->assertSame('Keep this note', $skill->note);
+
+        $this->get($this->url())
+            ->assertOk()
+            ->assertSee('Laravel 11')
+            ->assertSee('Reech')
+            ->assertSee('Cut deploy time in half');
+
+        Livewire::test(Skills::class)
+            ->call('saveField', $skill->id, 'projects_used', 'Reech')
+            ->call('saveField', $skill->id, 'unknown_field', 'nope');
+
+        $this->assertSame('Reech', $skill->fresh()->projects_used);
+        $this->assertSame('Cut deploy time in half', $skill->fresh()->impact);
     }
 }

@@ -90,6 +90,8 @@ class SkillController extends Controller
             'last_seen' => $s->last_seen?->toDateString(),
             'examples' => array_values($s->examples ?? []),
             'note' => $s->note,
+            'projects_used' => $s->projects_used,
+            'impact' => $s->impact,
             'created_at' => $s->created_at?->toIso8601ZuluString(),
             'updated_at' => $s->updated_at?->toIso8601ZuluString(),
         ];

@@ -10,7 +10,7 @@ use Illuminate\Validation\ValidationException;
 /** Validates and applies skill upserts and patches for the JSON API and the Skills page. */
 class SkillWriter
 {
-    public const FIELDS = ['name', 'section', 'category', 'mentions', 'last_seen', 'examples', 'note'];
+    public const FIELDS = ['name', 'section', 'category', 'mentions', 'last_seen', 'examples', 'note', 'projects_used', 'impact'];
 
     public const DEFAULT_SECTION = Skill::SECTION_DESIRABLE;
 
@@ -57,6 +57,8 @@ class SkillWriter
             'examples' => 'sometimes|nullable|array|max:20',
             'examples.*' => 'nullable',
             'note' => 'sometimes|nullable|string|max:2000',
+            'projects_used' => 'sometimes|nullable|string|max:5000',
+            'impact' => 'sometimes|nullable|string|max:5000',
         ];
         $messages = ['date_format' => 'The :attribute must be a date in YYYY-MM-DD format.'];
 
@@ -177,6 +179,8 @@ class SkillWriter
                 $skill->last_seen = $data['last_seen'] ?? $today;
                 $skill->examples = self::mergeExamples([], $data['examples'] ?? []);
                 $skill->note = $data['note'] ?? null;
+                $skill->projects_used = $data['projects_used'] ?? null;
+                $skill->impact = $data['impact'] ?? null;
                 $skill->save();
 
                 return [$skill->fresh(), true];
@@ -191,6 +195,12 @@ class SkillWriter
             }
             if (array_key_exists('note', $data)) {
                 $skill->note = $data['note'];
+            }
+            if (array_key_exists('projects_used', $data)) {
+                $skill->projects_used = $data['projects_used'];
+            }
+            if (array_key_exists('impact', $data)) {
+                $skill->impact = $data['impact'];
             }
             if (array_key_exists('examples', $data)) {
                 $skill->examples = self::mergeExamples($skill->examples ?? [], $data['examples']);
@@ -226,7 +236,7 @@ class SkillWriter
                 }
                 $skill->name = $data['name'];
             }
-            foreach (['section', 'category', 'note', 'mentions'] as $field) {
+            foreach (['section', 'category', 'note', 'mentions', 'projects_used', 'impact'] as $field) {
                 if (array_key_exists($field, $data)) {
                     $skill->{$field} = $data[$field];
                 }

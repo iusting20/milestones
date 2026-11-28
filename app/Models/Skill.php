@@ -32,6 +32,8 @@ class Skill extends Model
         'last_seen',
         'examples',
         'note',
+        'projects_used',
+        'impact',
     ];
 
     protected function casts(): array

@@ -65,7 +65,9 @@ class SkillsApiTest extends TestCase
             ->assertJsonPath('data.mentions', 1)
             ->assertJsonPath('data.last_seen', $today)
             ->assertJsonPath('data.examples', ['https://example.com/jobs/1', '42'])
-            ->assertJsonPath('data.note', 'Core stack');
+            ->assertJsonPath('data.note', 'Core stack')
+            ->assertJsonPath('data.projects_used', null)
+            ->assertJsonPath('data.impact', null);
 
         $id = $created->json('data.id');
 
@@ -84,7 +86,9 @@ class SkillsApiTest extends TestCase
             ->assertJsonPath('data.category', 'both')
             ->assertJsonPath('data.mentions', 4)
             ->assertJsonPath('data.last_seen', $today)
-            ->assertJsonPath('data.note', 'Core stack');
+            ->assertJsonPath('data.note', 'Core stack')
+            ->assertJsonPath('data.projects_used', null)
+            ->assertJsonPath('data.impact', null);
 
         $examples = $updated->json('data.examples');
         $this->assertSame([
@@ -176,5 +180,49 @@ class SkillsApiTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors('fields');
         $this->assertSame(4, $skill->fresh()->mentions);
+    }
+    public function test_projects_used_and_impact_are_returned_and_not_overwritten_when_omitted(): void
+    {
+        $this->flushSession();
+        $skill = $this->skill([
+            'name' => 'PostgreSQL',
+            'projects_used' => 'Reech',
+            'impact' => 'Faster reporting',
+        ]);
+
+        $this->getJson('/api/skills', $this->auth())
+            ->assertOk()
+            ->assertJsonPath('data.0.projects_used', 'Reech')
+            ->assertJsonPath('data.0.impact', 'Faster reporting');
+
+        $this->postJson('/api/skills/upsert', [
+            'name' => 'PostgreSQL',
+            'mentions' => 2,
+        ], $this->auth())
+            ->assertOk()
+            ->assertJsonPath('data.mentions', 4)
+            ->assertJsonPath('data.projects_used', 'Reech')
+            ->assertJsonPath('data.impact', 'Faster reporting')
+            ->assertJsonPath('data.note', 'Keep me');
+
+        $this->patchJson('/api/skills/'.$skill->id, [
+            'projects_used' => 'Reech, Milestones',
+            'impact' => 'Cut query time by 40%',
+        ], $this->auth())
+            ->assertOk()
+            ->assertJsonPath('data.projects_used', 'Reech, Milestones')
+            ->assertJsonPath('data.impact', 'Cut query time by 40%')
+            ->assertJsonPath('data.mentions', 4)
+            ->assertJsonPath('data.note', 'Keep me');
+
+        $this->postJson('/api/skills/upsert', [
+            'name' => 'New Skill',
+            'section' => 'valuable',
+            'projects_used' => 'On create',
+            'impact' => 'Early win',
+        ], $this->auth())
+            ->assertCreated()
+            ->assertJsonPath('data.projects_used', 'On create')
+            ->assertJsonPath('data.impact', 'Early win');
     }
 }

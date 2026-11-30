@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\JobApplicationWriter;
+use App\Support\JobPlatform;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -71,6 +72,12 @@ class JobApplication extends Model
         }
 
         return 'direct';
+    }
+
+    /** Board or site the posting is on, from the link host (or email / source). */
+    public function platform(): string
+    {
+        return JobPlatform::name($this);
     }
 
     /** They replied, and the role is not closed or already decided. */

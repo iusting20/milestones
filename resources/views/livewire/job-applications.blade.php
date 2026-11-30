@@ -45,11 +45,17 @@
                 this.$refs.track?.addEventListener('load', () => this.syncHeight(), true);
             }
          }">
-        <div class="mb-3 flex items-baseline justify-between gap-3">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h3 class="text-sm font-semibold uppercase tracking-[0.16em] text-muted">Next Steps:</h3>
-            @if ($nextQueueCount > 0)
-                <span class="tabular-nums text-xs text-faint" x-text="(i + 1) + ' / ' + n">{{ $nextStepIndex + 1 }} / {{ $nextQueueCount }}</span>
-            @endif
+            <div class="flex items-center gap-3">
+                <a href="{{ route('jobs.apply-by-platform', array_filter(['token' => config('jobs.page_token'), 'category' => $category === 'all' ? null : $category])) }}"
+                   class="rounded border border-white/15 bg-panel px-3 py-1.5 text-sm font-medium text-body no-underline hover:border-[#39c5cf]/60">
+                    Apply by platform
+                </a>
+                @if ($nextQueueCount > 0)
+                    <span class="tabular-nums text-xs text-faint" x-text="(i + 1) + ' / ' + n">{{ $nextStepIndex + 1 }} / {{ $nextQueueCount }}</span>
+                @endif
+            </div>
         </div>
         @if ($nextQueueCount > 0)
             <div class="overflow-hidden rounded-lg border border-[#39c5cf]/30 bg-sidebar shadow-[0_0_40px_-12px_rgba(57,197,207,0.45)] transition-[height] duration-300 ease-out motion-reduce:transition-none"
@@ -602,3 +608,4 @@
         </div>
     @endif
 </div>
+ 

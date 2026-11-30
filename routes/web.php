@@ -7,11 +7,12 @@ use App\Livewire\ActivityStats;
 use App\Livewire\BacklogDripMatrix;
 use App\Livewire\DripMatrix;
 use App\Livewire\JobApplications;
+use App\Livewire\JobApplyByPlatform;
 use App\Livewire\JobCommThread;
-use App\Livewire\Skills;
 use App\Livewire\LinkHub;
 use App\Livewire\Read;
 use App\Livewire\ReadStats;
+use App\Livewire\Skills;
 use App\Livewire\TaskLogBoard;
 use Illuminate\Support\Facades\Route;
 
@@ -54,6 +55,9 @@ if (filled(config('jobs.page_token'))) {
     Route::get('/x/{token}/skills', Skills::class)
         ->where('token', preg_quote((string) config('jobs.page_token'), '/'))
         ->name('jobs.skills');
+    Route::get('/x/{token}/apply-by-platform', JobApplyByPlatform::class)
+        ->where('token', preg_quote((string) config('jobs.page_token'), '/'))
+        ->name('jobs.apply-by-platform');
     Route::get('/x/{token}/{application}/threads', JobCommThread::class)
         ->where('token', preg_quote((string) config('jobs.page_token'), '/'))
         ->whereNumber('application')

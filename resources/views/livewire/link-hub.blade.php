@@ -101,7 +101,7 @@
 
                 @if (filled($docmostSpaceSlug))
                     <section class="mb-8 border-b border-dashed border-white/15 pb-8">
-                        <h3 class="mb-3 text-lg font-bold text-body">Docs (Docmost)</h3>
+                        <h3 class="mb-3 text-lg font-bold text-body">Docs (<a href="{{ \App\Support\Docmost::spaceUrl($docmostSpaceSlug) }}" target="_blank" rel="noopener noreferrer" class="text-link no-underline hover:underline" title="Open the Docmost space in a new tab">Docmost</a>)</h3>
                         <ul class="space-y-2">
                             @forelse ($docmostPages as $page)
                                 <li class="flex flex-wrap items-baseline gap-x-2 gap-y-1">

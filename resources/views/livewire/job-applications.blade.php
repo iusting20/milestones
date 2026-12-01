@@ -348,7 +348,13 @@
                     @foreach ($rows as $label => $value)
                         @continue($value === null || $value === '')
                         <dt class="text-xs uppercase tracking-[0.14em] text-muted sm:pt-0.5">{{ $label }}</dt>
-                        <dd class="mb-1 whitespace-pre-line break-words text-body sm:mb-0">{{ $value }}</dd>
+                        <dd class="mb-1 whitespace-pre-line break-words text-body sm:mb-0">
+                            @if ($label === 'Notes')
+                                <x-asterisk-emphasis :text="$value" />
+                            @else
+                                {{ $value }}
+                            @endif
+                        </dd>
                     @endforeach
                     @if ($viewing->link)
                         <dt class="text-xs uppercase tracking-[0.14em] text-muted sm:pt-0.5">Link</dt>

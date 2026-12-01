@@ -662,14 +662,16 @@
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4"
              x-data="{
                 tab: 'description',
+                localDirty: false,
                 leave(fn) {
-                    if (! $wire.feedbackDirty || confirm('Discard unsaved changes?')) {
+                    if (! (this.localDirty || $wire.feedbackDirty) || confirm('Discard unsaved changes?')) {
                         fn();
                     }
                 },
                 saved: false,
                 savedTimer: null,
                 flashSaved() {
+                    this.localDirty = false;
                     this.saved = false;
                     this.$nextTick(() => {
                         this.saved = true;
@@ -708,7 +710,7 @@
                     }
                 }
              }"
-             x-on:input="if ($event.target.matches('textarea')) grow($event.target)"
+             x-on:input="if ($event.target.matches('textarea, input')) { localDirty = true } if ($event.target.matches('textarea')) grow($event.target)"
              x-on:book-feedback-saved.window="flashSaved()"
              x-on:keydown.escape.window="leave(() => $wire.closeFeedback())"
              role="dialog"
@@ -775,7 +777,7 @@
                 <div x-show="pane === 'form' && tab === 'description'" role="tabpanel">
                     <label class="block">
                         <span class="sr-only">Ideas</span>
-                        <textarea wire:model.live="feedbackDescription"
+                        <textarea wire:model="feedbackDescription"
                                   rows="3"
                                   class="autogrow-textarea w-full rounded border border-white/10 bg-panel px-3 py-2 text-sm text-body focus:border-link focus:outline-none"
                                   placeholder="Write your ideas…"></textarea>
@@ -790,10 +792,10 @@
                 <div x-show="pane === 'form' && tab === 'like'" role="tabpanel">
                     <div class="space-y-2">
                         @forelse ($feedbackLikes as $i => $entry)
-                            <div wire:key="feedback-like-{{ $entry['id'] ?? 'new-'.$i }}" class="flex items-start gap-2">
+                            <div wire:key="feedback-like-{{ $entry['key'] ?? ($entry['id'] ?? 'new-'.$i) }}" class="flex items-start gap-2">
                                 <label class="block min-w-0 flex-1">
                                     <span class="sr-only">Likes entry {{ $i + 1 }}</span>
-                                    <textarea wire:model.live="feedbackLikes.{{ $i }}.body"
+                                    <textarea wire:model="feedbackLikes.{{ $i }}.body"
                                               rows="2"
                                               class="autogrow-textarea w-full rounded border border-white/10 bg-panel px-3 py-2 text-sm text-body focus:border-link focus:outline-none"
                                               placeholder="What did you like?"></textarea>
@@ -810,7 +812,9 @@
                     </div>
                     <button type="button"
                             wire:click="addFeedbackEntry('like')"
-                            class="mt-3 inline-flex h-8 w-8 items-center justify-center rounded border border-white/10 text-lg leading-none text-muted hover:text-body"
+                            wire:loading.attr="disabled"
+                            wire:target="addFeedbackEntry, saveFeedback"
+                            class="mt-3 inline-flex h-8 w-8 items-center justify-center rounded border border-white/10 text-lg leading-none text-muted hover:text-body disabled:opacity-50 disabled:pointer-events-none"
                             aria-label="Add like"
                             title="Add like">+</button>
                 </div>
@@ -818,10 +822,10 @@
                 <div x-show="pane === 'form' && tab === 'dislike'" role="tabpanel">
                     <div class="space-y-2">
                         @forelse ($feedbackDislikes as $i => $entry)
-                            <div wire:key="feedback-dislike-{{ $entry['id'] ?? 'new-'.$i }}" class="flex items-start gap-2">
+                            <div wire:key="feedback-dislike-{{ $entry['key'] ?? ($entry['id'] ?? 'new-'.$i) }}" class="flex items-start gap-2">
                                 <label class="block min-w-0 flex-1">
                                     <span class="sr-only">Dislikes entry {{ $i + 1 }}</span>
-                                    <textarea wire:model.live="feedbackDislikes.{{ $i }}.body"
+                                    <textarea wire:model="feedbackDislikes.{{ $i }}.body"
                                               rows="2"
                                               class="autogrow-textarea w-full rounded border border-white/10 bg-panel px-3 py-2 text-sm text-body focus:border-link focus:outline-none"
                                               placeholder="What did you dislike?"></textarea>
@@ -838,7 +842,9 @@
                     </div>
                     <button type="button"
                             wire:click="addFeedbackEntry('dislike')"
-                            class="mt-3 inline-flex h-8 w-8 items-center justify-center rounded border border-white/10 text-lg leading-none text-muted hover:text-body"
+                            wire:loading.attr="disabled"
+                            wire:target="addFeedbackEntry, saveFeedback"
+                            class="mt-3 inline-flex h-8 w-8 items-center justify-center rounded border border-white/10 text-lg leading-none text-muted hover:text-body disabled:opacity-50 disabled:pointer-events-none"
                             aria-label="Add dislike"
                             title="Add dislike">+</button>
                 </div>
@@ -897,7 +903,7 @@
                                         <label class="block min-w-0 flex-1">
                                             <span class="sr-only">Section title</span>
                                             <input type="text"
-                                                   wire:model.live="feedbackChapters.{{ $chapterIndex }}.title"
+                                                   wire:model="feedbackChapters.{{ $chapterIndex }}.title"
                                                    class="w-full rounded border border-white/10 bg-panel px-3 py-1.5 text-sm text-body focus:border-link focus:outline-none" />
                                         </label>
                                         <button type="button"
@@ -914,10 +920,10 @@
 
                                 <div class="space-y-2">
                                     @forelse ($chapter['ideas'] as $ideaIndex => $idea)
-                                        <div wire:key="feedback-idea-{{ $chapter['key'] }}-{{ $idea['id'] ?? 'new-'.$ideaIndex }}" class="flex items-start gap-2">
+                                        <div wire:key="feedback-idea-{{ $chapter['key'] }}-{{ $idea['key'] ?? ($idea['id'] ?? 'new-'.$ideaIndex) }}" class="flex items-start gap-2">
                                             <label class="block min-w-0 flex-1">
                                                 <span class="sr-only">Idea {{ $ideaIndex + 1 }}</span>
-                                                <textarea wire:model.live="feedbackChapters.{{ $chapterIndex }}.ideas.{{ $ideaIndex }}.body"
+                                                <textarea wire:model="feedbackChapters.{{ $chapterIndex }}.ideas.{{ $ideaIndex }}.body"
                                                           rows="2"
                                                           class="autogrow-textarea w-full rounded border border-white/10 bg-panel px-3 py-2 text-sm text-body focus:border-link focus:outline-none"
                                                           placeholder="Write an idea…"></textarea>
@@ -934,7 +940,9 @@
                                 </div>
                                 <button type="button"
                                         wire:click="addFeedbackIdea(@js($chapter['key']))"
-                                        class="mt-3 inline-flex h-8 w-8 items-center justify-center rounded border border-white/10 text-lg leading-none text-muted hover:text-body"
+                                        wire:loading.attr="disabled"
+                                        wire:target="addFeedbackIdea, saveFeedback"
+                                        class="mt-3 inline-flex h-8 w-8 items-center justify-center rounded border border-white/10 text-lg leading-none text-muted hover:text-body disabled:opacity-50 disabled:pointer-events-none"
                                         aria-label="Add idea"
                                         title="Add idea">+</button>
                             </div>
@@ -945,7 +953,9 @@
                 <div class="mt-4 flex justify-end">
                     <button type="button"
                             wire:click="saveFeedback"
-                            class="rounded border border-white/15 bg-panel px-4 py-1.5 text-sm font-medium hover:border-link/40">
+                            wire:loading.attr="disabled"
+                            wire:target="saveFeedback"
+                            class="rounded border border-white/15 bg-panel px-4 py-1.5 text-sm font-medium hover:border-link/40 disabled:opacity-50 disabled:pointer-events-none">
                         Save
                     </button>
                 </div>

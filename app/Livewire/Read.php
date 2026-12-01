@@ -9,6 +9,7 @@ use App\Models\ReadingSession;
 use App\Support\Clock;
 use App\Support\Onboarding;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Livewire\Component;
 
 class Read extends Component
@@ -67,15 +68,20 @@ class Read extends Component
 
     public string $feedbackDescription = '';
 
-    /** @var list<array{id: int|null, body: string}> */
+    /** @var list<array{id: int|null, body: string, key?: string}> */
     public array $feedbackLikes = [];
 
-    /** @var list<array{id: int|null, body: string}> */
+    /** @var list<array{id: int|null, body: string, key?: string}> */
     public array $feedbackDislikes = [];
 
     public bool $feedbackDirty = false;
 
-    /** @var list<array{id: int|null, key: string, title: string, ideas: list<array{id: int|null, body: string}>}> */
+    /** Used to reject a second in-flight save that still has the pre-save snapshot. */
+    public string $feedbackEpoch = '';
+
+    public int $feedbackNewEntrySeq = 0;
+
+    /** @var list<array{id: int|null, key: string, title: string, ideas: list<array{id: int|null, body: string, key?: string}>}> */
     public array $feedbackChapters = [];
 
     public string $feedbackChapterKey = 'general';
@@ -581,7 +587,9 @@ class Read extends Component
         $this->feedbackChapters = $this->feedbackChapterPayloads($book);
         $this->feedbackChapterKey = 'general';
         $this->feedbackNewSectionSeq = 0;
+        $this->feedbackNewEntrySeq = 0;
         $this->feedbackDirty = false;
+        $this->feedbackEpoch = $this->currentFeedbackEpoch($book);
     }
 
     public function closeFeedback(): void
@@ -596,7 +604,9 @@ class Read extends Component
         $this->feedbackChapters = [];
         $this->feedbackChapterKey = 'general';
         $this->feedbackNewSectionSeq = 0;
+        $this->feedbackNewEntrySeq = 0;
         $this->feedbackDirty = false;
+        $this->feedbackEpoch = '';
     }
 
     public function addFeedbackEntry(string $kind): void
@@ -605,11 +615,14 @@ class Read extends Component
             return;
         }
 
+        $this->feedbackNewEntrySeq++;
+        $blank = ['id' => null, 'body' => '', 'key' => 'new-'.$this->feedbackNewEntrySeq];
         if ($kind === BookFeedbackEntry::KIND_LIKE) {
-            $this->feedbackLikes[] = ['id' => null, 'body' => ''];
+            $this->feedbackLikes[] = $blank;
         } elseif ($kind === BookFeedbackEntry::KIND_DISLIKE) {
-            $this->feedbackDislikes[] = ['id' => null, 'body' => ''];
+            $this->feedbackDislikes[] = $blank;
         } else {
+            $this->feedbackNewEntrySeq--;
             return;
         }
 
@@ -698,8 +711,9 @@ class Read extends Component
             return;
         }
 
+        $this->feedbackNewEntrySeq++;
         $chapters = $this->feedbackChapters;
-        $chapters[$index]['ideas'][] = ['id' => null, 'body' => ''];
+        $chapters[$index]['ideas'][] = ['id' => null, 'body' => '', 'key' => 'new-'.$this->feedbackNewEntrySeq];
         $this->feedbackChapters = $chapters;
         $this->feedbackDirty = true;
     }
@@ -729,9 +743,36 @@ class Read extends Component
         }
 
         $book = $this->findBook($this->feedbackBookId);
+        $lock = Cache::lock('read-feedback-save-'.$book->id, 10);
+
+        if (! $lock->get()) {
+            $this->reloadFeedbackFromBook($book);
+
+            return;
+        }
+
+        try {
+            if ($this->feedbackEpoch !== $this->currentFeedbackEpoch($book)) {
+                $this->reloadFeedbackFromBook($book);
+
+                return;
+            }
+
+            if ($this->persistFeedback($book)) {
+                $this->reloadFeedbackFromBook($book);
+                $this->feedbackDirty = false;
+                $this->dispatch('book-feedback-saved');
+            }
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function persistFeedback(Book $book): bool
+    {
         if ($this->feedbackIdeasOnly) {
             if ($book->isArticle()) {
-                return;
+                return false;
             }
 
             $chapters = $this->normalizedFeedbackChapters();
@@ -749,20 +790,11 @@ class Read extends Component
                 $this->syncFeedbackChapters($book, $chapters);
             }
 
-            $previousKey = $this->feedbackChapterKey;
-            $previousTitle = $this->feedbackChapterTitle($previousKey);
-            $book->unsetRelation('feedbackSections');
-            $book->unsetRelation('feedbackIdeas');
-            $this->feedbackChapters = $this->feedbackChapterPayloads($book);
-            $this->feedbackChapterKey = $this->resolvedFeedbackChapterKey($previousKey, $previousTitle);
-            $this->feedbackDirty = false;
-            $this->dispatch('book-feedback-saved');
-
-            return;
+            return true;
         }
 
         if (! $book->isFinished()) {
-            return;
+            return false;
         }
 
         $description = trim($this->feedbackDescription);
@@ -791,6 +823,11 @@ class Read extends Component
             $this->syncFeedbackChapters($book, $chapters);
         }
 
+        return true;
+    }
+
+    private function reloadFeedbackFromBook(Book $book): void
+    {
         $previousKey = $this->feedbackChapterKey;
         $previousTitle = $this->feedbackChapterTitle($previousKey);
         $book->unsetRelation('feedback');
@@ -802,8 +839,19 @@ class Read extends Component
         $this->feedbackDislikes = $this->feedbackEntryPayloads($book, BookFeedbackEntry::KIND_DISLIKE);
         $this->feedbackChapters = $this->feedbackChapterPayloads($book);
         $this->feedbackChapterKey = $this->resolvedFeedbackChapterKey($previousKey, $previousTitle);
-        $this->feedbackDirty = false;
-        $this->dispatch('book-feedback-saved');
+        $this->feedbackEpoch = $this->currentFeedbackEpoch($book);
+    }
+
+    private function currentFeedbackEpoch(Book $book): string
+    {
+        $payload = [
+            'feedback' => $book->feedback()->value('updated_at'),
+            'entries' => $book->feedbackEntries()->orderBy('id')->get(['id', 'updated_at', 'position', 'kind', 'body'])->toArray(),
+            'sections' => $book->feedbackSections()->orderBy('id')->get(['id', 'updated_at', 'position', 'title'])->toArray(),
+            'ideas' => $book->feedbackIdeas()->orderBy('id')->get(['id', 'updated_at', 'position', 'section_id', 'body'])->toArray(),
+        ];
+
+        return hash('sha256', json_encode($payload));
     }
 
     public function updatedFeedbackDescription(): void
@@ -827,23 +875,28 @@ class Read extends Component
     }
 
     /**
-     * @return list<array{id: int|null, body: string}>
+     * @return list<array{id: int|null, body: string, key?: string}>
      */
     private function feedbackEntryPayloads(Book $book, string $kind): array
     {
         return $book->feedbackEntries
             ->where('kind', $kind)
+            ->sortBy([
+                ['position', 'asc'],
+                ['id', 'asc'],
+            ], SORT_NUMERIC)
             ->values()
             ->map(fn (BookFeedbackEntry $entry) => [
                 'id' => $entry->id,
                 'body' => $entry->body,
+                'key' => 'id-'.$entry->id,
             ])
             ->all();
     }
 
     /**
      * @param  list<array{id?: int|null, body?: mixed}>  $entries
-     * @return list<array{id: int|null, body: string}>
+     * @return list<array{id: int|null, body: string, key?: string}>
      */
     private function normalizedFeedbackEntries(array $entries): array
     {
@@ -866,7 +919,7 @@ class Read extends Component
     }
 
     /**
-     * @param  list<array{id: int|null, body: string}>  $entries
+     * @param  list<array{id: int|null, body: string, key?: string}>  $entries
      */
     private function syncFeedbackEntries(Book $book, string $kind, array $entries): void
     {
@@ -902,7 +955,7 @@ class Read extends Component
     }
 
     /**
-     * @return list<array{id: int|null, key: string, title: string, ideas: list<array{id: int|null, body: string}>}>
+     * @return list<array{id: int|null, key: string, title: string, ideas: list<array{id: int|null, body: string, key?: string}>}>
      */
     private function feedbackChapterPayloads(Book $book): array
     {
@@ -934,25 +987,26 @@ class Read extends Component
 
     /**
      * @param  \Illuminate\Support\Collection<int, BookFeedbackIdea>  $ideas
-     * @return list<array{id: int|null, body: string}>
+     * @return list<array{id: int|null, body: string, key?: string}>
      */
     private function feedbackIdeaPayloads($ideas): array
     {
         return $ideas
             ->sortBy([
-                fn (BookFeedbackIdea $idea) => $idea->position,
-                fn (BookFeedbackIdea $idea) => $idea->id,
-            ])
+                ['position', 'asc'],
+                ['id', 'asc'],
+            ], SORT_NUMERIC)
             ->values()
             ->map(fn (BookFeedbackIdea $idea) => [
                 'id' => $idea->id,
                 'body' => $idea->body,
+                'key' => 'id-'.$idea->id,
             ])
             ->all();
     }
 
     /**
-     * @return list<array{id: int|null, key: string, title: string, ideas: list<array{id: int|null, body: string}>}>
+     * @return list<array{id: int|null, key: string, title: string, ideas: list<array{id: int|null, body: string, key?: string}>}>
      */
     private function normalizedFeedbackChapters(): array
     {
@@ -989,7 +1043,7 @@ class Read extends Component
     }
 
     /**
-     * @param  list<array{id: int|null, key: string, title: string, ideas: list<array{id: int|null, body: string}>}>  $chapters
+     * @param  list<array{id: int|null, key: string, title: string, ideas: list<array{id: int|null, body: string, key?: string}>}>  $chapters
      */
     private function syncFeedbackChapters(Book $book, array $chapters): void
     {

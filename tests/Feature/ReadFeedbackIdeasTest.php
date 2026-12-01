@@ -142,4 +142,68 @@ class ReadFeedbackIdeasTest extends TestCase
             'body' => 'Useful quote',
         ]);
     }
+
+    public function test_new_ideas_are_appended_in_insertion_order_even_when_alphabetically_first(): void
+    {
+        $book = $this->book();
+
+        Livewire::test(Read::class, ['selectedBookId' => $book->id])
+            ->call('openFeedback', $book->id)
+            ->call('addFeedbackIdea', 'general')
+            ->set('feedbackChapters.0.ideas.0.body', 'Zebra first')
+            ->call('saveFeedback')
+            ->call('addFeedbackIdea', 'general')
+            ->set('feedbackChapters.0.ideas.1.body', 'Apple second')
+            ->call('saveFeedback');
+
+        $ideas = BookFeedbackIdea::query()
+            ->where('book_id', $book->id)
+            ->orderBy('position')
+            ->orderBy('id')
+            ->get();
+
+        $this->assertSame(['Zebra first', 'Apple second'], $ideas->pluck('body')->all());
+        $this->assertSame([1, 2], $ideas->pluck('position')->all());
+    }
+
+    public function test_saving_feedback_twice_does_not_duplicate_ideas(): void
+    {
+        $book = $this->book();
+
+        Livewire::test(Read::class, ['selectedBookId' => $book->id])
+            ->call('openFeedback', $book->id)
+            ->call('addFeedbackIdea', 'general')
+            ->set('feedbackChapters.0.ideas.0.body', 'One takeaway')
+            ->call('saveFeedback')
+            ->call('saveFeedback');
+
+        $this->assertSame(1, BookFeedbackIdea::query()->where('book_id', $book->id)->count());
+    }
+
+    public function test_stale_second_save_does_not_duplicate_a_new_idea(): void
+    {
+        $book = $this->book();
+
+        $component = Livewire::test(Read::class, ['selectedBookId' => $book->id])
+            ->call('openFeedback', $book->id)
+            ->call('addFeedbackIdea', 'general')
+            ->set('feedbackChapters.0.ideas.0.body', 'One takeaway');
+
+        $staleChapters = $component->get('feedbackChapters');
+        $staleEpoch = $component->get('feedbackEpoch');
+
+        $component->call('saveFeedback');
+        $this->assertSame(1, BookFeedbackIdea::query()->where('book_id', $book->id)->count());
+
+        $component
+            ->set('feedbackChapters', $staleChapters)
+            ->set('feedbackEpoch', $staleEpoch)
+            ->call('saveFeedback');
+
+        $this->assertSame(1, BookFeedbackIdea::query()->where('book_id', $book->id)->count());
+        $ideas = $component->get('feedbackChapters')[0]['ideas'];
+        $this->assertCount(1, $ideas);
+        $this->assertSame('One takeaway', $ideas[0]['body']);
+        $this->assertNotNull($ideas[0]['id']);
+    }
 }

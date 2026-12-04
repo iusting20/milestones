@@ -87,6 +87,7 @@ class WeekBoard extends Component
         return TodoItem::query()
             ->where('is_separator', false)
             ->where('is_completed', false)
+            ->whereNull('logging_started_at')
             ->whereDate('date', '>=', $start->toDateString())
             ->whereDate('date', '<=', $start->copy()->endOfWeek(Carbon::SUNDAY)->toDateString())
             ->orderBy('date')

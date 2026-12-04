@@ -35,6 +35,13 @@ class MilestonesTest extends TestCase
             'position' => 2,
         ]);
         TodoItem::query()->create([
+            'date' => '2026-03-16',
+            'title' => 'Currently timed Monday',
+            'is_completed' => false,
+            'logging_started_at' => now(),
+            'position' => 3,
+        ]);
+        TodoItem::query()->create([
             'date' => '2026-03-23',
             'title' => 'Next week open',
             'is_completed' => false,
@@ -50,6 +57,7 @@ class MilestonesTest extends TestCase
             ->assertSee('Still open Tuesday')
             ->assertSeeHtml('border-dashed')
             ->assertDontSee('Done Monday')
+            ->assertDontSee('Currently timed Monday')
             ->assertDontSee('Next week open')
             ->call('focusOpenItem', $open->id, '2026-03-16')
             ->assertDispatched('open-day');

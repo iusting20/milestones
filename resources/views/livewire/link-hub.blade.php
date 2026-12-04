@@ -104,10 +104,32 @@
                         <h3 class="mb-3 text-lg font-bold text-body">Docs (<a href="{{ \App\Support\Docmost::spaceUrl($docmostSpaceSlug) }}" target="_blank" rel="noopener noreferrer" class="text-link no-underline hover:underline" title="Open the Docmost space in a new tab">Docmost</a>)</h3>
                         <ul class="space-y-2">
                             @forelse ($docmostPages as $page)
-                                <li class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                                    <span class="text-link" aria-hidden="true">{{ $page['icon'] ?? '◆' }}</span>
-                                    <a href="{{ $page['url'] }}" target="_blank" rel="noopener noreferrer"
-                                       class="font-medium text-link no-underline hover:underline">{{ $page['title'] }}</a>
+                                <li @if (count($page['children']) > 0) x-data="{ open: false }" @endif>
+                                    <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                                        <span class="text-link" aria-hidden="true">{{ $page['icon'] ?? '◆' }}</span>
+                                        <a href="{{ $page['url'] }}" target="_blank" rel="noopener noreferrer"
+                                           class="font-medium text-link no-underline hover:underline">{{ $page['title'] }}</a>
+                                        @if (count($page['children']) > 0)
+                                            <button type="button"
+                                                    @click="open = !open"
+                                                    :aria-expanded="open.toString()"
+                                                    aria-label="Toggle sub-pages of {{ $page['title'] }}"
+                                                    class="shrink-0 text-muted hover:text-body">
+                                                <span x-text="open ? '▾' : '▸'"></span>
+                                            </button>
+                                        @endif
+                                    </div>
+                                    @if (count($page['children']) > 0)
+                                        <ul x-show="open" x-cloak class="mt-1 ml-5 space-y-1 border-l border-white/15 pl-4">
+                                            @foreach ($page['children'] as $child)
+                                                <li class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                                                    <span class="text-link" aria-hidden="true">{{ $child['icon'] ?? '◆' }}</span>
+                                                    <a href="{{ $child['url'] }}" target="_blank" rel="noopener noreferrer"
+                                                       class="text-link no-underline hover:underline">{{ $child['title'] }}</a>
+                                                </li>
+                                            @endforeach
+                                        </ul>
+                                    @endif
                                 </li>
                             @empty
                                 <li class="text-sm text-muted">

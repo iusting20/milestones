@@ -57,7 +57,9 @@ class Docmost
     }
 
     /**
-     * @return list<array{title: string, url: string, icon: ?string}>
+     * Top-level pages, each with its direct child pages (one level).
+     *
+     * @return list<array{title: string, url: string, icon: ?string, children: list<array{title: string, url: string, icon: ?string}>}>
      */
     public static function topLevelPages(string $spaceSlug): array
     {
@@ -69,19 +71,17 @@ class Docmost
         $ttl = (int) config('docmost.cache_ttl', 300);
 
         try {
-            /** @var list<array{title: string, url: string, icon: ?string}> $pages */
-            $pages = Cache::remember('docmost.pages.'.$spaceSlug, $ttl, function () use ($spaceSlug) {
+            /** @var list<array{title: string, url: string, icon: ?string, children: list<array{title: string, url: string, icon: ?string}>}> $pages */
+            $pages = Cache::remember('docmost.pages.v2.'.$spaceSlug, $ttl, function () use ($spaceSlug) {
                 $rows = DB::connection('docmost')
                     ->table('milestones_top_level_pages')
                     ->where('space_slug', $spaceSlug)
                     ->orderByRaw('position COLLATE "C"')
                     ->get(['title', 'slug_id', 'icon']);
 
-                return $rows->map(fn ($row) => [
-                    'title' => self::pageTitle((string) ($row->title ?? '')),
-                    'url' => self::pageUrl($spaceSlug, (string) ($row->title ?? ''), (string) $row->slug_id),
-                    'icon' => filled($row->icon ?? null) ? (string) $row->icon : null,
-                ])->all();
+                $children = self::childRows($spaceSlug);
+
+                return self::nestPages($spaceSlug, $rows->all(), $children);
             });
 
             self::$available = true;
@@ -96,6 +96,61 @@ class Docmost
 
             return [];
         }
+    }
+
+    /**
+     * @param  list<object{title: ?string, slug_id: string, icon: ?string}>  $pages
+     * @param  list<object{parent_slug_id: string, title: ?string, slug_id: string, icon: ?string}>  $children
+     * @return list<array{title: string, url: string, icon: ?string, children: list<array{title: string, url: string, icon: ?string}>}>
+     */
+    public static function nestPages(string $spaceSlug, array $pages, array $children): array
+    {
+        $byParent = [];
+
+        foreach ($children as $child) {
+            $byParent[(string) $child->parent_slug_id][] = self::pageLink($spaceSlug, $child);
+        }
+
+        return array_map(function (object $page) use ($spaceSlug, $byParent): array {
+            $link = self::pageLink($spaceSlug, $page);
+            $link['children'] = $byParent[(string) $page->slug_id] ?? [];
+
+            return $link;
+        }, $pages);
+    }
+
+    /**
+     * @return list<object{parent_slug_id: string, title: ?string, slug_id: string, icon: ?string}>
+     */
+    private static function childRows(string $spaceSlug): array
+    {
+        try {
+            return DB::connection('docmost')
+                ->table('milestones_page_children')
+                ->where('space_slug', $spaceSlug)
+                ->orderByRaw('position COLLATE "C"')
+                ->get(['parent_slug_id', 'title', 'slug_id', 'icon'])
+                ->all();
+        } catch (Throwable $e) {
+            Log::warning('Docmost child pages could not be loaded.', [
+                'space' => $spaceSlug,
+                'exception' => $e->getMessage(),
+            ]);
+
+            return [];
+        }
+    }
+
+    /**
+     * @return array{title: string, url: string, icon: ?string}
+     */
+    private static function pageLink(string $spaceSlug, object $row): array
+    {
+        return [
+            'title' => self::pageTitle((string) ($row->title ?? '')),
+            'url' => self::pageUrl($spaceSlug, (string) ($row->title ?? ''), (string) $row->slug_id),
+            'icon' => filled($row->icon ?? null) ? (string) $row->icon : null,
+        ];
     }
 
     public static function spaceUrl(string $spaceSlug): string

@@ -27,6 +27,8 @@
     </div>
 
     <div class="space-y-8">
+        <livewire:sync-task-to-week-board />
+
         <livewire:week-list
             :week="$week"
             :key="'week-list-'.$week"

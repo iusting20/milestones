@@ -75,7 +75,14 @@
                                         <li
                                             data-item-id="{{ $item->id }}"
                                             wire:key="card-{{ $item->id }}"
-                                            class="group flex items-start gap-1 rounded border border-white/10 bg-canvas px-2 py-1.5 text-sm"
+                                            @if ($spot === $item->id) data-spotted-card style="border-color: #58a6ff; box-shadow: 0 0 18px #58a6ff;" @endif
+                                            @class([
+                                                'group flex items-start gap-1 rounded border bg-canvas px-2 py-1.5 text-sm',
+                                                'border-white/10' => $spot !== $item->id,
+                                            ])
+                                            @if ($spot === $item->id)
+                                                x-init="$nextTick(() => $el.scrollIntoView({ behavior: 'smooth', block: 'center' }))"
+                                            @endif
                                         >
                                             <button type="button"
                                                     data-drag-handle

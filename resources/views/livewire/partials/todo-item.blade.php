@@ -246,6 +246,15 @@
                                         @endif
 
                                         <button type="button"
+                                                wire:click.stop="$dispatch('open-weekboard-sync', { todoId: {{ $item->id }} })"
+                                                :tabindex="actionsOpen ? 0 : -1"
+                                                class="shrink-0 px-1 text-[10px] font-semibold uppercase tracking-wide text-muted hover:text-link"
+                                                title="Sync to Week Board"
+                                                aria-label="Sync to Week Board">
+                                            WB
+                                        </button>
+
+                                        <button type="button"
                                                 wire:click.stop="startLinking({{ $item->id }})"
                                                 :tabindex="actionsOpen ? 0 : -1"
                                                 class="{{ $glyphHover }} shrink-0 px-1 text-xs text-muted"

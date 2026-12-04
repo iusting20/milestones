@@ -26,6 +26,10 @@ class ClientWeekBoard extends Component
     #[Url(as: 'week', history: true, except: '')]
     public string $week = '';
 
+    /** Card just synced from Milestones; highlighted and scrolled into view. */
+    #[Url(as: 'spot', except: null)]
+    public ?int $spot = null;
+
     /**
      * New card titles keyed by "{projectId}-{status}".
      *

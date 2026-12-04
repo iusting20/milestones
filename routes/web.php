@@ -34,8 +34,9 @@ Route::view('/backlog', 'backlog')->name('backlog');
 
 Route::get('/backlog/drip-matrix', BacklogDripMatrix::class)->name('backlog.drip-matrix');
 
-Route::redirect('/roadmaps', '/timelines', 301);
-Route::view('/timelines', 'roadmaps')->name('timelines');
+Route::redirect('/roadmaps', '/deliverables', 301);
+Route::redirect('/timelines', '/deliverables', 301);
+Route::view('/deliverables', 'roadmaps')->name('deliverables');
 
 Route::view('/week-board', 'week-board')->name('week-board');
 

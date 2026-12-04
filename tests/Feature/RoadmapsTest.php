@@ -17,18 +17,24 @@ class RoadmapsTest extends TestCase
     {
         $this->travelTo('2026-09-18 12:00:00');
 
-        $this->get(route('timelines'))
+        $this->get(route('deliverables'))
             ->assertOk()
-            ->assertSee('<title>Timelines</title>', false)
-            ->assertSee('>Timelines</h1>', false)
+            ->assertSee('<title>Deliverables</title>', false)
+            ->assertSee('>Deliverables</h1>', false)
             ->assertSee('SEPTEMBER 2026')
             ->assertSeeLivewire(Roadmaps::class);
     }
 
-    public function test_legacy_roadmaps_url_redirects_to_timelines(): void
+    public function test_legacy_roadmaps_url_redirects_to_deliverables(): void
     {
         $this->get('/roadmaps')
-            ->assertRedirect('/timelines');
+            ->assertRedirect('/deliverables');
+    }
+
+    public function test_legacy_timelines_url_redirects_to_deliverables(): void
+    {
+        $this->get('/timelines')
+            ->assertRedirect('/deliverables');
     }
 
     public function test_year_minimap_uses_event_colors(): void
@@ -48,7 +54,7 @@ class RoadmapsTest extends TestCase
 
         $pendingColor = ['#ffc107', '#ff9800', '#ff5722', '#e91e63', '#9c27b0', '#3f51b5', '#2196f3', '#00bcd4'][$pending->id % 8];
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->assertSee($pendingColor, false)
             ->assertSee('#7cb518', false);
     }
@@ -57,7 +63,7 @@ class RoadmapsTest extends TestCase
     {
         $this->travelTo('2026-09-18 12:00:00');
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->assertSee('JAN')
             ->assertSee('DEC')
             ->call('showMonth', '2026-03')
@@ -68,15 +74,88 @@ class RoadmapsTest extends TestCase
     public function test_nav_shows_week_board_before_timeline_and_backlog_on_page(): void
     {
         $this->get(route('milestones'))
-            ->assertSeeInOrder(['Milestones', 'Week Board', 'Timelines', 'Comms', 'Links', 'For this week', 'Backlog'])
+            ->assertSeeInOrder(['Milestones', 'Week Board', 'Deliverables', 'Comms', 'Links', 'For this week', 'Backlog'])
             ->assertSee(route('backlog', absolute: false), false);
+    }
+
+    public function test_deliverable_on_the_first_of_next_month_stays_on_that_day_in_the_current_grid(): void
+    {
+        $this->travelTo('2026-11-18 12:00:00');
+
+        RoadmapItem::factory()->deliverable()->create([
+            'title' => 'Menu Boards',
+            'started_on' => '2026-12-01',
+        ]);
+
+        $html = Livewire::withQueryParams(['month' => '2026-11'])
+            ->test(Roadmaps::class)
+            ->html();
+
+        $this->assertMatchesRegularExpression(
+            '/grid-column: 2 \/ span 1; --span: 1[\s\S]*Menu Boards/',
+            $html,
+        );
+        $this->assertStringContainsString('data-date="2026-12-01"', $html);
+        $this->assertStringNotContainsString('grid-column: 1 / span 0', $html);
+    }
+
+    public function test_a_label_that_runs_past_sunday_extends_left_on_hover(): void
+    {
+        $this->travelTo('2026-11-18 12:00:00');
+
+        RoadmapItem::factory()->deliverable()->completed('2026-11-22')->create([
+            'title' => 'GI Jewellery e-shop prototype',
+            'started_on' => '2026-11-22',
+        ]);
+
+        Livewire::withQueryParams(['month' => '2026-11'])
+            ->test(Roadmaps::class)
+            ->assertSee('roadmap-label roadmap-label-left', false);
+    }
+
+    public function test_long_labels_on_adjacent_days_use_separate_lanes(): void
+    {
+        $this->travelTo('2026-11-18 12:00:00');
+
+        RoadmapItem::factory()->deliverable()->create([
+            'title' => 'New version + BUG FIX (description in drawer)',
+            'started_on' => '2026-11-30',
+        ]);
+        RoadmapItem::factory()->deliverable()->create([
+            'title' => 'Menu Boards + confirm the prices are correct',
+            'started_on' => '2026-12-01',
+        ]);
+
+        $html = Livewire::withQueryParams(['month' => '2026-11'])
+            ->test(Roadmaps::class)
+            ->html();
+
+        $this->assertMatchesRegularExpression(
+            '/lane-2026-11-30-0[\s\S]*New version \+ BUG FIX[\s\S]*lane-2026-11-30-1[\s\S]*Menu Boards/',
+            $html,
+        );
+        $this->assertStringNotContainsString('roadmap-label-left', $html);
+    }
+
+    public function test_clicking_a_calendar_day_opens_a_deliverable_on_that_day(): void
+    {
+        $this->travelTo('2026-09-18 12:00:00');
+
+        Livewire::test(Roadmaps::class)
+            ->call('selectDay', '2026-09-03')
+            ->assertSet('creating', true)
+            ->assertSet('kind', 'deliverable')
+            ->assertSet('startedOn', '2026-09-03')
+            ->assertSee('Add a deliverable')
+            ->call('selectDay', 'not-a-date')
+            ->assertSet('startedOn', '2026-09-03');
     }
 
     public function test_can_add_pending_range_from_selected_day(): void
     {
         $this->travelTo('2026-09-18 12:00:00');
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('openCreate')
             ->assertSet('creating', true)
             ->assertSet('startedOn', '2026-09-18')
@@ -97,7 +176,7 @@ class RoadmapsTest extends TestCase
 
     public function test_does_not_add_blank_title(): void
     {
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->set('newTitle', '   ')
             ->call('addItem');
 
@@ -114,14 +193,14 @@ class RoadmapsTest extends TestCase
             'completed_on' => null,
         ]);
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('toggleComplete', $item->id)
             ->assertSee('18 Sep')
             ->assertDontSee('>pending<', false);
 
         $this->assertSame('2026-09-18', $item->fresh()->completed_on->toDateString());
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('toggleComplete', $item->id);
 
         $this->assertNull($item->fresh()->completed_on);
@@ -134,7 +213,7 @@ class RoadmapsTest extends TestCase
             'started_on' => now()->toDateString(),
         ]);
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('deleteItem', $item->id);
 
         $this->assertModelMissing($item);
@@ -170,7 +249,7 @@ class RoadmapsTest extends TestCase
             'completed_on' => null,
         ]);
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->assertDontSee('August only')
             ->assertSee('Crosses in')
             ->assertSee('Still open')
@@ -187,7 +266,7 @@ class RoadmapsTest extends TestCase
             'completed_on' => null,
         ]);
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('toggleComplete', $item->id);
 
         $this->assertSame('2026-09-22', $item->fresh()->completed_on->toDateString());
@@ -203,7 +282,7 @@ class RoadmapsTest extends TestCase
             'completed_on' => '2026-09-15',
         ]);
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('updateStartedOn', $item->id, '2026-09-05')
             ->assertSee('5 Sep');
 
@@ -221,7 +300,7 @@ class RoadmapsTest extends TestCase
             'completed_on' => '2026-09-05',
         ]);
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('updateStartedOn', $item->id, '2026-09-10');
 
         $fresh = $item->fresh();
@@ -239,14 +318,14 @@ class RoadmapsTest extends TestCase
             'completed_on' => null,
         ]);
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('updateCompletedOn', $item->id, '2026-09-12')
             ->assertSee('12 Sep')
             ->assertDontSee('>pending<', false);
 
         $this->assertSame('2026-09-12', $item->fresh()->completed_on->toDateString());
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('updateCompletedOn', $item->id, '');
 
         $this->assertNull($item->fresh()->completed_on);
@@ -262,7 +341,7 @@ class RoadmapsTest extends TestCase
             'completed_on' => null,
         ]);
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('updateCompletedOn', $item->id, '2026-09-01');
 
         $this->assertSame('2026-09-10', $item->fresh()->completed_on->toDateString());
@@ -278,9 +357,9 @@ class RoadmapsTest extends TestCase
             'completed_on' => '2026-09-20',
         ]);
 
-        $html = Livewire::test(Roadmaps::class)->html();
+        $html = Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)->html();
 
-        preg_match_all('/<span class="truncate">Span many weeks<\/span>/', $html, $matches);
+        preg_match_all('/<span class="roadmap-label">Span many weeks<\/span>/', $html, $matches);
 
         $this->assertCount(2, $matches[0]);
     }
@@ -289,7 +368,7 @@ class RoadmapsTest extends TestCase
     {
         $this->travelTo('2026-09-18 12:00:00');
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->assertSee('data-month-toggle', false)
             ->assertSee('SEPTEMBER 2026')
             ->assertDontSee('data-month-today', false)
@@ -305,7 +384,7 @@ class RoadmapsTest extends TestCase
     {
         $this->travelTo('2026-09-18 12:00:00');
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('openCreate')
             ->assertSet('finishOn', '')
             ->set('newTitle', 'Planned work')
@@ -317,7 +396,7 @@ class RoadmapsTest extends TestCase
         $item = RoadmapItem::query()->where('title', 'Planned work')->firstOrFail();
         $this->assertSame('2026-09-25', $item->finish_on->toDateString());
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('openCreate')
             ->set('newTitle', 'Backwards finish')
             ->set('startedOn', '2026-09-10')
@@ -336,13 +415,13 @@ class RoadmapsTest extends TestCase
             'started_on' => '2026-09-10',
         ]);
 
-        Livewire::test(Roadmaps::class)->call('updateFinishOn', $item->id, '2026-09-24');
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)->call('updateFinishOn', $item->id, '2026-09-24');
         $this->assertSame('2026-09-24', $item->fresh()->finish_on->toDateString());
 
-        Livewire::test(Roadmaps::class)->call('updateFinishOn', $item->id, '2026-09-01');
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)->call('updateFinishOn', $item->id, '2026-09-01');
         $this->assertSame('2026-09-10', $item->fresh()->finish_on->toDateString());
 
-        Livewire::test(Roadmaps::class)->call('updateFinishOn', $item->id, '');
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)->call('updateFinishOn', $item->id, '');
         $this->assertNull($item->fresh()->finish_on);
     }
 
@@ -356,7 +435,7 @@ class RoadmapsTest extends TestCase
             'finish_on' => '2026-09-05',
         ]);
 
-        Livewire::test(Roadmaps::class)->call('updateStartedOn', $item->id, '2026-09-10');
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)->call('updateStartedOn', $item->id, '2026-09-10');
 
         $this->assertSame('2026-09-10', $item->fresh()->finish_on->toDateString());
     }
@@ -371,7 +450,7 @@ class RoadmapsTest extends TestCase
             'finish_on' => '2026-09-24',
         ]);
 
-        $html = Livewire::test(Roadmaps::class)->html();
+        $html = Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)->html();
 
         $this->assertStringContainsString('data-marker="start"', $html);
         $this->assertStringContainsString('data-marker="finish"', $html);
@@ -396,7 +475,7 @@ class RoadmapsTest extends TestCase
         $this->assertTrue($item->completedLate());
         $this->assertSame('2026-09-23', $item->rangeEnd()->toDateString());
 
-        $html = Livewire::test(Roadmaps::class)->html();
+        $html = Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)->html();
 
         $this->assertStringContainsString('data-marker="finish"', $html);
         $this->assertStringContainsString('data-date="2026-09-16"', $html);
@@ -420,7 +499,7 @@ class RoadmapsTest extends TestCase
         $this->assertFalse($item->completedLate());
         $this->assertSame('2026-09-18', $item->rangeEnd()->toDateString());
 
-        $html = Livewire::test(Roadmaps::class)->html();
+        $html = Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)->html();
 
         $this->assertMatchesRegularExpression('/style="--at: 0"\s+data-marker="start"/', $html);
         $this->assertMatchesRegularExpression('/style="--at: 4"\s+data-marker="finish"/', $html);
@@ -438,7 +517,7 @@ class RoadmapsTest extends TestCase
             'completed_on' => '2026-09-17',
         ]);
 
-        $html = Livewire::test(Roadmaps::class)->html();
+        $html = Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)->html();
 
         $this->assertStringNotContainsString('data-marker="finish"', $html);
         $this->assertSame(1, substr_count($html, 'data-marker="done"'));
@@ -457,6 +536,7 @@ class RoadmapsTest extends TestCase
 
         Livewire::withQueryParams(['month' => '2026-10'])
             ->test(Roadmaps::class)
+            ->set('showObsoleteTimelines', true)
             ->assertSee('Wrapped up early');
     }
 
@@ -471,7 +551,7 @@ class RoadmapsTest extends TestCase
             'position' => 1,
         ]);
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('openCreate')
             ->assertSee('Link title')
             ->assertSee('Link URL')
@@ -503,7 +583,7 @@ class RoadmapsTest extends TestCase
     {
         $this->travelTo('2026-09-18 12:00:00');
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('openCreate')
             ->set('newTitle', 'Docs pass')
             ->set('startedOn', '2026-09-03')
@@ -524,7 +604,7 @@ class RoadmapsTest extends TestCase
     {
         $this->travelTo('2026-09-18 12:00:00');
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('openCreate')
             ->set('newTitle', 'Broken link')
             ->set('startedOn', '2026-09-03')
@@ -553,7 +633,7 @@ class RoadmapsTest extends TestCase
             'link_url' => 'https://example.com/old',
         ]);
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('openEdit', $item->id)
             ->assertSet('creating', true)
             ->assertSet('editingId', $item->id)
@@ -609,7 +689,7 @@ class RoadmapsTest extends TestCase
             'position' => 1,
         ]);
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('openCreate')
             ->assertSee('Visible client')
             ->assertSee('Visible asset')
@@ -621,7 +701,7 @@ class RoadmapsTest extends TestCase
     {
         $this->travelTo('2026-09-18 12:00:00');
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('openCreate', 'deliverable')
             ->assertSet('kind', 'deliverable')
             ->assertSee('Add a deliverable')
@@ -641,13 +721,31 @@ class RoadmapsTest extends TestCase
         $this->assertNull($item->finish_on);
         $this->assertTrue($item->rangeEnd()->equalTo($item->rangeStart()));
 
-        $html = Livewire::test(Roadmaps::class)
+        $html = Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->call('showMonth', '2026-09')
             ->html();
 
         $this->assertStringContainsString('data-marker="star"', $html);
         $this->assertStringNotContainsString('data-marker="start"', $html);
         $this->assertStringNotContainsString('data-marker="finish"', $html);
+    }
+
+    public function test_finished_deliverable_uses_a_check_instead_of_a_star(): void
+    {
+        $this->travelTo('2026-09-18 12:00:00');
+
+        RoadmapItem::factory()->deliverable()->completed('2026-09-03')->create([
+            'title' => 'Shipped handoff',
+            'started_on' => '2026-09-03',
+        ]);
+
+        $html = Livewire::test(Roadmaps::class)
+            ->call('showMonth', '2026-09')
+            ->html();
+
+        $this->assertStringContainsString('data-marker="check"', $html);
+        $this->assertStringNotContainsString('data-marker="star"', $html);
+        $this->assertStringContainsString('class="roadmap-label"', $html);
     }
 
     public function test_lists_are_sorted_by_due_date_then_start_date(): void
@@ -688,7 +786,7 @@ class RoadmapsTest extends TestCase
             'finish_on' => '2026-09-02',
         ]);
 
-        Livewire::test(Roadmaps::class)
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
             ->assertSeeInOrder([
                 'Edit Soon drop',
                 'Edit Later drop',
@@ -698,5 +796,66 @@ class RoadmapsTest extends TestCase
                 'Edit Late start',
                 'Edit Already done',
             ]);
+    }
+
+    public function test_timelines_stay_hidden_until_obsolete_timelines_are_shown(): void
+    {
+        $this->travelTo('2026-09-18 12:00:00');
+
+        RoadmapItem::factory()->create([
+            'title' => 'Old timeline',
+            'started_on' => '2026-09-02',
+            'finish_on' => '2026-09-08',
+        ]);
+        RoadmapItem::factory()->deliverable()->create([
+            'title' => 'Still visible',
+            'started_on' => '2026-09-04',
+        ]);
+
+        Livewire::test(Roadmaps::class)
+            ->assertSee('display obsolete timelines')
+            ->assertSee('Still visible')
+            ->assertDontSee('Old timeline')
+            ->assertDontSee('>Timelines</h2>', false)
+            ->set('showObsoleteTimelines', true)
+            ->assertSee('Old timeline')
+            ->assertSee('>Timelines</h2>', false);
+    }
+
+    public function test_can_write_and_edit_notes_on_a_deliverable(): void
+    {
+        $this->travelTo('2026-09-18 12:00:00');
+
+        $item = RoadmapItem::factory()->deliverable()->create([
+            'title' => 'GI Jewellery e-shop prototype',
+            'started_on' => '2026-09-10',
+        ]);
+        $timeline = RoadmapItem::factory()->create([
+            'title' => 'Spanning build',
+            'started_on' => '2026-09-01',
+        ]);
+
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
+            ->assertSee('Notes for GI Jewellery e-shop prototype')
+            ->assertDontSee('Notes for Spanning build')
+            ->call('openNotes', $item->id)
+            ->assertSet('notesOpen', true)
+            ->set('notesBody', 'Client wants the cart hidden.')
+            ->call('saveNotes')
+            ->assertSet('notesOpen', false);
+
+        $this->assertSame('Client wants the cart hidden.', $item->refresh()->notes);
+
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
+            ->call('openNotes', $item->id)
+            ->assertSet('notesBody', 'Client wants the cart hidden.')
+            ->set('notesBody', '  ')
+            ->call('saveNotes');
+
+        $this->assertNull($item->refresh()->notes);
+
+        Livewire::test(Roadmaps::class)->set('showObsoleteTimelines', true)
+            ->call('openNotes', $timeline->id)
+            ->assertSet('notesOpen', false);
     }
 }

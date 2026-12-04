@@ -5,7 +5,11 @@ namespace Tests\Feature;
 use App\Enums\WeekBoardStatus;
 use App\Livewire\ClientWeekBoard;
 use App\Models\Project;
+use App\Models\TaskLog;
+use App\Models\TodoItem;
 use App\Models\WeekBoardItem;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -118,7 +122,7 @@ class ClientWeekBoardTest extends TestCase
             ->assertDontSeeHtml('>Started</a>')
             ->assertDontSee('title="Move to', false);
 
-        $todo = \App\Models\TodoItem::query()->sole();
+        $todo = TodoItem::query()->sole();
         $this->assertSame('Acme - Ship landing page', $todo->title);
         $this->assertSame('2026-11-02', $todo->date->toDateString());
         $this->assertTrue($todo->isLogging());
@@ -136,7 +140,7 @@ class ClientWeekBoardTest extends TestCase
             ->assertDontSeeHtml('>Continue</button>')
             ->assertDontSeeHtml('>Started</a>');
 
-        $todo = \App\Models\TodoItem::query()->sole();
+        $todo = TodoItem::query()->sole();
         $todo->update(['logging_started_at' => null]);
 
         $component->call('$refresh')
@@ -150,7 +154,7 @@ class ClientWeekBoardTest extends TestCase
         $todo->refresh();
         $this->assertTrue($todo->isLogging());
         $this->assertSame('2026-11-02 11:30:00', $todo->logging_started_at->format('Y-m-d H:i:s'));
-        $this->assertSame(1, \App\Models\TodoItem::query()->count());
+        $this->assertSame(1, TodoItem::query()->count());
         $this->assertSame(WeekBoardStatus::Wip, $item->fresh()->status);
 
         // Already running: continue is a no-op.
@@ -162,7 +166,7 @@ class ClientWeekBoardTest extends TestCase
     public function test_continue_ignores_cards_outside_wip(): void
     {
         $client = $this->client('Acme');
-        $todo = \App\Models\TodoItem::query()->create(['date' => '2026-11-02', 'title' => 'x', 'is_completed' => false, 'is_separator' => false, 'position' => 1]);
+        $todo = TodoItem::query()->create(['date' => '2026-11-02', 'title' => 'x', 'is_completed' => false, 'is_separator' => false, 'position' => 1]);
         $item = WeekBoardItem::factory()->create(['project_id' => $client->id, 'title' => 'x', 'status' => WeekBoardStatus::Planned, 'todo_item_id' => $todo->id]);
 
         Livewire::test(ClientWeekBoard::class)->call('continueCard', $item->id);
@@ -179,7 +183,7 @@ class ClientWeekBoardTest extends TestCase
         $component = Livewire::test(ClientWeekBoard::class)->assertDontSeeHtml('data-elapsed-since=');
         $component->call('startCard', $item->id);
 
-        $todo = \App\Models\TodoItem::query()->sole();
+        $todo = TodoItem::query()->sole();
         $component->assertSeeHtml('data-elapsed-since="'.$todo->logging_started_at->getTimestampMs().'"')
             ->assertSee($todo->logging_started_at->timezone('Europe/Bucharest')->format('H:i'));
     }
@@ -200,7 +204,7 @@ class ClientWeekBoardTest extends TestCase
             ->assertSet('view', 'assets')
             ->call('startCard', $item->id);
 
-        $this->assertSame('Website - Fix footer', \App\Models\TodoItem::query()->sole()->title);
+        $this->assertSame('Website - Fix footer', TodoItem::query()->sole()->title);
     }
 
     public function test_assets_view_empty_state(): void
@@ -214,7 +218,7 @@ class ClientWeekBoardTest extends TestCase
     {
         $client = $this->client('Acme');
 
-        $this->expectException(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+        $this->expectException(ModelNotFoundException::class);
 
         Livewire::test(ClientWeekBoard::class)
             ->set('view', 'assets')
@@ -237,7 +241,7 @@ class ClientWeekBoardTest extends TestCase
             ->assertSee('New title');
 
         $this->assertSame('New title', $item->fresh()->title);
-        $this->assertSame('Acme - Old', \App\Models\TodoItem::query()->sole()->title);
+        $this->assertSame('Acme - Old', TodoItem::query()->sole()->title);
 
         $component->call('startEditingCard', $item->id)
             ->set('editCardTitle', '   ')
@@ -254,7 +258,7 @@ class ClientWeekBoardTest extends TestCase
         $asset = $this->client('Website', 1, 'assets');
         $item = WeekBoardItem::factory()->create(['project_id' => $asset->id]);
 
-        $this->expectException(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+        $this->expectException(ModelNotFoundException::class);
 
         Livewire::test(ClientWeekBoard::class)->call('startEditingCard', $item->id);
     }
@@ -280,17 +284,17 @@ class ClientWeekBoardTest extends TestCase
 
         $component->call('reorder', [$item->id], $client->id * 10 + WeekBoardStatus::Done->code());
 
-        $todo = \App\Models\TodoItem::query()->sole();
+        $todo = TodoItem::query()->sole();
         $this->assertTrue($todo->is_completed);
         $this->assertFalse($todo->isLogging());
-        $log = \App\Models\TaskLog::query()->sole();
+        $log = TaskLog::query()->sole();
         $this->assertSame($todo->id, $log->todo_item_id);
         $this->assertSame(60, (int) $log->started_at->diffInMinutes($log->finished_at));
 
         $component->call('reorder', [$item->id], $client->id * 10 + WeekBoardStatus::Wip->code());
 
         $this->assertFalse($todo->fresh()->is_completed);
-        $this->assertSame(1, \App\Models\TaskLog::query()->count());
+        $this->assertSame(1, TaskLog::query()->count());
 
         $component->call('moveCard', $item->id, WeekBoardStatus::Done->value);
         $this->assertTrue($todo->fresh()->is_completed);
@@ -315,7 +319,7 @@ class ClientWeekBoardTest extends TestCase
             '/milestones/log' => 'Log',
             '/backlog' => 'Backlog',
             '/backlog/drip-matrix' => 'Backlog DRIP Matrix',
-            '/timelines' => 'Timelines',
+            '/deliverables' => 'Deliverables',
             '/week-board' => 'Week Board',
             '/comms' => 'Comms',
             '/links/partners' => 'Links',
@@ -326,7 +330,7 @@ class ClientWeekBoardTest extends TestCase
 
     public function test_week_toggle_defaults_to_current_week_and_navigates_with_url(): void
     {
-        \Carbon\Carbon::setTestNow(\Carbon\Carbon::parse('2026-11-04 12:00:00', 'Europe/Bucharest')->utc());
+        Carbon::setTestNow(Carbon::parse('2026-11-04 12:00:00', 'Europe/Bucharest')->utc());
 
         Livewire::test(ClientWeekBoard::class)
             ->assertSeeHtml('data-week-toggle')
@@ -355,7 +359,7 @@ class ClientWeekBoardTest extends TestCase
 
     public function test_board_shows_cards_of_the_selected_week_and_carries_only_wip(): void
     {
-        \Carbon\Carbon::setTestNow(\Carbon\Carbon::parse('2026-11-04 12:00:00', 'Europe/Bucharest')->utc());
+        Carbon::setTestNow(Carbon::parse('2026-11-04 12:00:00', 'Europe/Bucharest')->utc());
         $client = $this->client('Acme');
 
         foreach ([['Old planned', WeekBoardStatus::Planned, '2026-W44'], ['Old wip', WeekBoardStatus::Wip, '2026-W44'], ['Old done', WeekBoardStatus::Done, '2026-W44'], ['Now done', WeekBoardStatus::Done, '2026-W45'], ['Next planned', WeekBoardStatus::Planned, '2026-W46']] as $i => [$title, $status, $week]) {
@@ -399,7 +403,7 @@ class ClientWeekBoardTest extends TestCase
 
     public function test_copy_unfinished_copies_previous_week_planned_cards_only_once(): void
     {
-        \Carbon\Carbon::setTestNow(\Carbon\Carbon::parse('2026-11-11 12:00:00', 'Europe/Bucharest')->utc());
+        Carbon::setTestNow(Carbon::parse('2026-11-11 12:00:00', 'Europe/Bucharest')->utc());
         $acme = $this->client('Acme');
         $asset = $this->client('Neo Wars', 1, 'assets');
 

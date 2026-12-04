@@ -56,6 +56,16 @@ class Roadmaps extends Component
     /** Set when the create/edit modal is editing an existing item. */
     public ?int $editingId = null;
 
+    public bool $showObsoleteTimelines = false;
+
+    public bool $notesOpen = false;
+
+    public ?int $notesItemId = null;
+
+    public string $notesTitle = '';
+
+    public string $notesBody = '';
+
     public function mount(): void
     {
         if ($this->month === '' || ! $this->parseMonth($this->month)) {
@@ -98,6 +108,7 @@ class Roadmaps extends Component
             return;
         }
 
+        $this->openCreate('deliverable');
         $this->startedOn = $date;
     }
 
@@ -131,6 +142,52 @@ class Roadmaps extends Component
         $this->creating = false;
         $this->editingId = null;
         $this->resetErrorBag();
+    }
+
+    public function openNotes(int $id): void
+    {
+        $item = RoadmapItem::query()->findOrFail($id);
+
+        if (! $item->isDeliverable()) {
+            return;
+        }
+
+        $this->resetErrorBag();
+        $this->notesItemId = $item->id;
+        $this->notesTitle = $item->title;
+        $this->notesBody = (string) $item->notes;
+        $this->notesOpen = true;
+    }
+
+    public function closeNotes(): void
+    {
+        $this->notesOpen = false;
+        $this->notesItemId = null;
+        $this->notesTitle = '';
+        $this->notesBody = '';
+        $this->resetErrorBag();
+    }
+
+    public function saveNotes(): void
+    {
+        if ($this->notesItemId === null) {
+            return;
+        }
+
+        $validated = $this->validate([
+            'notesBody' => ['nullable', 'string', 'max:20000'],
+        ]);
+
+        $item = RoadmapItem::query()->findOrFail($this->notesItemId);
+
+        if (! $item->isDeliverable()) {
+            return;
+        }
+
+        $notes = trim((string) ($validated['notesBody'] ?? ''));
+        $item->update(['notes' => $notes === '' ? null : $notes]);
+
+        $this->closeNotes();
     }
 
     public function addItem(): void
@@ -316,12 +373,16 @@ class Roadmaps extends Component
             $items->filter(fn (RoadmapItem $item) => $this->overlaps($item, $monthStart, $monthEnd, $today))
         );
 
+        $calendarItems = $this->showObsoleteTimelines
+            ? $items
+            : $items->filter(fn (RoadmapItem $item): bool => $item->isDeliverable())->values();
+
         return view('livewire.roadmaps', [
             'monthLabel' => strtoupper($monthStart->format('F Y')),
             'isCurrentMonth' => $monthStart->format('Y-m') === Clock::currentMonth(),
             'yearMinimap' => $this->yearMinimap($monthStart, $today),
             'today' => $today->toDateString(),
-            'weeks' => $this->weeks($gridStart, $gridEnd, $monthStart, $monthEnd, $items, $today),
+            'weeks' => $this->weeks($gridStart, $gridEnd, $monthStart, $monthEnd, $calendarItems, $today),
             'deliverableItems' => $visibleItems->filter(fn (RoadmapItem $item): bool => $item->isDeliverable())->values(),
             'timelineItems' => $visibleItems->reject(fn (RoadmapItem $item): bool => $item->isDeliverable())->values(),
             'clients' => $this->associableProjects('partners'),
@@ -348,6 +409,10 @@ class Roadmaps extends Component
             ->orderBy('started_on')
             ->orderBy('id')
             ->get();
+
+        if (! $this->showObsoleteTimelines) {
+            $items = $items->filter(fn (RoadmapItem $item): bool => $item->isDeliverable())->values();
+        }
 
         $months = [];
 
@@ -442,20 +507,31 @@ class Roadmaps extends Component
         foreach ($items as $item) {
             $originalStart = $item->rangeStart();
             $originalEnd = $item->rangeEnd($today);
-            $rangeStart = $originalStart->lt($monthStart) ? $monthStart->copy() : $originalStart;
-            $rangeEnd = $originalEnd->gt($monthEnd) ? $monthEnd->copy() : $originalEnd;
+            $outsideMonth = $originalEnd->lt($monthStart) || $originalStart->gt($monthEnd);
+            $rangeStart = (! $outsideMonth && $originalStart->lt($monthStart)) ? $monthStart->copy() : $originalStart->copy();
+            $rangeEnd = (! $outsideMonth && $originalEnd->gt($monthEnd)) ? $monthEnd->copy() : $originalEnd->copy();
 
             if ($rangeEnd->lt($weekStart) || $rangeStart->gt($weekEnd)) {
                 continue;
             }
 
-            $segStart = $rangeStart->greaterThan($weekStart) ? $rangeStart : $weekStart;
-            $segEnd = $rangeEnd->lessThan($weekEnd) ? $rangeEnd : $weekEnd;
+            $segStart = $rangeStart->greaterThan($weekStart) ? $rangeStart->copy() : $weekStart->copy();
+            $segEnd = $rangeEnd->lessThan($weekEnd) ? $rangeEnd->copy() : $weekEnd->copy();
+
+            if ($segEnd->lt($segStart)) {
+                continue;
+            }
             $col = $segStart->dayOfWeekIso;
             $span = (int) $segStart->diffInDays($segEnd) + 1;
             $markers = $this->markersFor($item, $originalStart, $segStart, $segEnd);
-            $hasStartMarker = collect($markers)->contains(fn (array $m): bool => in_array($m['type'], ['start', 'star'], true) && $m['at'] === 0);
-            $hasEndMarker = collect($markers)->contains(fn (array $m): bool => ! in_array($m['type'], ['start', 'star'], true) && $m['at'] === $span - 1);
+            $hasStartMarker = collect($markers)->contains(fn (array $m): bool => in_array($m['type'], ['start', 'star', 'check'], true) && $m['at'] === 0);
+            $hasEndMarker = collect($markers)->contains(fn (array $m): bool => ! in_array($m['type'], ['start', 'star', 'check'], true) && $m['at'] === $span - 1);
+
+            $fromDot = $hasStartMarker && ! ($span === 1 && $hasEndMarker);
+            $showsLabel = $originalStart->gte($segStart) || $originalEnd->lte($segEnd);
+            $labelSpan = $showsLabel
+                ? max($span, $this->columnsForLabel($item->title, $fromDot))
+                : $span;
 
             $segments[] = [
                 'id' => $item->id,
@@ -464,29 +540,31 @@ class Roadmaps extends Component
                 'colorIndex' => $this->colorIndexFor($item->id),
                 'col' => $col,
                 'span' => $span,
+                'labelSpan' => min($labelSpan, 8 - $col),
+                'growsLeft' => $showsLabel && ($col + $span - 1) >= 7 && $labelSpan > $span,
                 'continuesLeft' => $originalStart->lt($segStart),
                 'continuesRight' => $originalEnd->gt($segEnd),
                 'markers' => $markers,
-                'fromDot' => $hasStartMarker && ! ($span === 1 && $hasEndMarker),
+                'fromDot' => $fromDot,
                 'toDot' => $hasEndMarker && ! ($span === 1 && $hasStartMarker),
             ];
         }
 
         usort($segments, function (array $a, array $b): int {
-            return [$a['col'], -$a['span'], $a['id']] <=> [$b['col'], -$b['span'], $b['id']];
+            return [$a['col'], -$a['labelSpan'], $a['id']] <=> [$b['col'], -$b['labelSpan'], $b['id']];
         });
 
         $lanes = [];
 
         foreach ($segments as $segment) {
             $placed = false;
-            $segEnd = $segment['col'] + $segment['span'] - 1;
+            $segEnd = $segment['col'] + $segment['labelSpan'] - 1;
 
             foreach ($lanes as $index => $lane) {
                 $fits = true;
 
                 foreach ($lane as $existing) {
-                    $existingEnd = $existing['col'] + $existing['span'] - 1;
+                    $existingEnd = $existing['col'] + $existing['labelSpan'] - 1;
 
                     if ($segment['col'] <= $existingEnd && $existing['col'] <= $segEnd) {
                         $fits = false;
@@ -510,6 +588,23 @@ class Roadmaps extends Component
     }
 
     /**
+     * How many day columns a label needs so it can grow past a short bar
+     * without painting over the next event. About 11 characters fit in a day.
+     */
+    private function columnsForLabel(string $title, bool $fromDot): int
+    {
+        $perColumn = 11;
+        $chars = mb_strlen($title);
+        $first = $fromDot ? $perColumn - 5 : $perColumn;
+
+        if ($chars <= $first) {
+            return 1;
+        }
+
+        return 1 + (int) ceil(($chars - $first) / $perColumn);
+    }
+
+    /**
      * Icons drawn on one week segment, positioned by day offset ("at") within it:
      * start (start day), finish (scheduled finish day, same icon as start) and
      * done (checkmark on the completion day). Done is listed last so it sits on top.
@@ -524,7 +619,7 @@ class Roadmaps extends Component
 
         if ($within($start)) {
             $markers[] = [
-                'type' => $item->isDeliverable() ? 'star' : 'start',
+                'type' => $item->isDeliverable() ? ($item->isPending() ? 'star' : 'check') : 'start',
                 'at' => $offset($start),
                 'date' => $start->toDateString(),
             ];

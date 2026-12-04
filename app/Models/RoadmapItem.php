@@ -19,6 +19,7 @@ class RoadmapItem extends Model
         'kind',
         'link_title',
         'link_url',
+        'notes',
         'project_id',
         'started_on',
         'finish_on',

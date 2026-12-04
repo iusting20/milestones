@@ -7,7 +7,15 @@
         <span @class([
             'mr-[3ch] w-3 shrink-0 text-center text-sm leading-none',
             'roadmap-color-'.$this->colorIndexFor($item->id) => $item->isPending(),
-        ]) style="color: {{ $item->isPending() ? 'var(--roadmap-color)' : '#7cb518' }}" aria-hidden="true">★</span>
+        ]) style="color: {{ $item->isPending() ? 'var(--roadmap-color)' : '#7cb518' }}" aria-hidden="true">
+            @if ($item->isPending())
+                ★
+            @else
+                <svg class="mx-auto h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3.2 8.2 6.4 11.4 12.8 4.6"/>
+                </svg>
+            @endif
+        </span>
     @else
         <span @class([
             'mr-[3ch] h-2 w-2 shrink-0 rounded-full',
@@ -40,6 +48,21 @@
                   title="{{ $item->project->hub === 'assets' ? 'Asset' : 'Client' }}">{{ $item->project->name }}</span>
         @endif
     </span>
+
+    @if ($item->isDeliverable())
+        <button type="button"
+                wire:click="openNotes({{ $item->id }})"
+                class="shrink-0 rounded p-1 {{ filled($item->notes) ? 'text-mark' : 'text-muted hover:text-body' }}"
+                aria-label="Notes for {{ $item->title }}"
+                title="Notes">
+            <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 1.8h5.2L13 5.6V14.2H4z"/>
+                <path d="M9.2 1.8V5.6H13"/>
+                <path d="M6 8.2h4"/>
+                <path d="M6 10.6h4"/>
+            </svg>
+        </button>
+    @endif
 
     <span class="flex shrink-0 items-center gap-1 text-xs tabular-nums text-muted">
         <label class="roadmap-date-hit" title="{{ $item->isDeliverable() ? 'Edit date' : 'Edit start date' }}">

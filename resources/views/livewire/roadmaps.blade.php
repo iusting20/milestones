@@ -1,6 +1,6 @@
 <div class="mx-auto max-w-5xl px-3 py-6 sm:px-4">
     <div class="mb-5 flex flex-wrap items-center gap-2">
-        <h1 class="text-2xl font-bold uppercase tracking-widest text-body sm:text-3xl">Timelines</h1>
+        <h1 class="text-2xl font-bold uppercase tracking-widest text-body sm:text-3xl">Deliverables</h1>
 
         <div class="ml-2 flex items-center gap-0.5 text-xs text-muted" data-month-toggle>
             <button type="button" wire:click="previousMonth"
@@ -69,7 +69,7 @@
                                                       data-marker="{{ $marker['type'] }}"
                                                       data-date="{{ $marker['date'] }}"
                                                       aria-hidden="true">
-                                                    @if ($marker['type'] === 'done')
+                                                    @if ($marker['type'] === 'done' || $marker['type'] === 'check')
                                                         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                                                             <path d="M3.2 8.2 6.4 11.4 12.8 4.6"/>
                                                         </svg>
@@ -99,7 +99,8 @@
                                                 'justify-end' => $segment['continuesLeft'] && ! $segment['continuesRight'],
                                             ])>
                                             @if (! $segment['continuesLeft'] || ! $segment['continuesRight'])
-                                                <span class="truncate">{{ $segment['title'] }}</span>
+                                                <span @class(['roadmap-label', 'roadmap-label-left' => $segment['growsLeft']])
+                                                      :class="{ 'roadmap-label-shown': hoverId === {{ $segment['id'] }} }">{{ $segment['title'] }}</span>
                                             @endif
                                             </div>
                                         </div>
@@ -127,6 +128,7 @@
             </ul>
         </section>
 
+        @if ($showObsoleteTimelines)
         <section>
             <h2 class="mb-1 px-1 text-[11px] font-bold uppercase tracking-[0.18em] text-muted">Timelines</h2>
             <ul class="space-y-1" wire:key="timeline-list">
@@ -137,6 +139,7 @@
                 @endforelse
             </ul>
         </section>
+        @endif
     </div>
     </div>
 
@@ -185,6 +188,13 @@
             Add deliverable
         </button>
     </div>
+
+    <label class="mt-4 flex items-center gap-2 text-sm text-muted">
+        <input type="checkbox"
+               wire:model.live="showObsoleteTimelines"
+               class="rounded border-white/20 bg-panel">
+        display obsolete timelines
+    </label>
 
     @if ($creating)
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4"
@@ -293,6 +303,50 @@
                     </button>
                     <button type="submit" class="rounded border border-white/15 bg-panel px-4 py-1.5 text-sm font-medium hover:border-link/40">
                         {{ $editingId ? 'Save' : 'Add' }}
+                    </button>
+                </div>
+            </form>
+        </div>
+    @endif
+
+    @if ($notesOpen)
+        <div class="fixed inset-0 z-50 flex items-center justify-center p-4"
+             wire:keydown.escape.window="closeNotes"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="deliverable-notes-title">
+            <div class="absolute inset-0 bg-black/60" wire:click="closeNotes" aria-hidden="true"></div>
+
+            <form wire:submit="saveNotes" class="relative z-10 w-full max-w-lg rounded-lg border border-white/10 bg-sidebar p-4 shadow-xl sm:p-5">
+                <div class="mb-4 flex items-center justify-between gap-3">
+                    <h2 id="deliverable-notes-title" class="min-w-0 truncate text-sm font-semibold uppercase tracking-[0.16em] text-muted">
+                        Notes · {{ $notesTitle }}
+                    </h2>
+                    <button type="button"
+                            wire:click="closeNotes"
+                            class="rounded px-1 text-lg leading-none text-muted hover:text-body"
+                            aria-label="Close">×</button>
+                </div>
+
+                <label class="block">
+                    <span class="sr-only">Notes</span>
+                    <textarea wire:model="notesBody"
+                              rows="8"
+                              autofocus
+                              class="w-full rounded border border-white/10 bg-panel px-3 py-2 text-sm text-body focus:border-link focus:outline-none"></textarea>
+                </label>
+                @error('notesBody')
+                    <p class="mt-1 text-xs text-red-400">{{ $message }}</p>
+                @enderror
+
+                <div class="mt-4 flex justify-end gap-2">
+                    <button type="button"
+                            wire:click="closeNotes"
+                            class="rounded border border-white/10 px-3 py-1.5 text-sm text-muted hover:text-body">
+                        Cancel
+                    </button>
+                    <button type="submit" class="rounded border border-white/15 bg-panel px-4 py-1.5 text-sm font-medium hover:border-link/40">
+                        Save
                     </button>
                 </div>
             </form>

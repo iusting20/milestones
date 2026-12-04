@@ -47,13 +47,13 @@ class OnboardingCatalog
             ],
             [
                 'key' => 'timelines',
-                'label' => 'Timelines',
+                'label' => 'Deliverables',
                 'purpose' => 'Longer work with a start and a target finish, across months.',
-                'routes' => ['timelines'],
+                'routes' => ['deliverables'],
                 'steps' => [
-                    ['key' => 'timeline.create', 'title' => 'Create an item', 'purpose' => 'A timeline item is work that spans days, not a daily task.', 'route' => 'timelines', 'parameters' => []],
-                    ['key' => 'timeline.finish', 'title' => 'Set a finish date', 'purpose' => 'The day you intend to be done.', 'route' => 'timelines', 'parameters' => []],
-                    ['key' => 'timeline.complete', 'title' => 'Mark it complete', 'purpose' => 'Records the day it actually finished.', 'route' => 'timelines', 'parameters' => []],
+                    ['key' => 'timeline.create', 'title' => 'Create an item', 'purpose' => 'A timeline item is work that spans days, not a daily task.', 'route' => 'deliverables', 'parameters' => []],
+                    ['key' => 'timeline.finish', 'title' => 'Set a finish date', 'purpose' => 'The day you intend to be done.', 'route' => 'deliverables', 'parameters' => []],
+                    ['key' => 'timeline.complete', 'title' => 'Mark it complete', 'purpose' => 'Records the day it actually finished.', 'route' => 'deliverables', 'parameters' => []],
                 ],
             ],
             [
